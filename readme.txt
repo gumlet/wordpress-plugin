@@ -8,7 +8,7 @@ Author URI: https://www.gumlet.com
 Requires at least: 6.0
 Requires PHP: 7.4
 Tested up to: 7.1
-Stable tag: 1.4.5
+Stable tag: 1.5.0
 License: BSD-2
 License URI: http://opensource.org/licenses/BSD-2-Clause
 
@@ -144,6 +144,10 @@ Please follow our official installation guide: [https://docs.gumlet.com/docs/ima
 If you need any help, you can reach out to us at support@gumlet.com.
 
 == Changelog ==
+
+= 1.5.0 =
+* When Lazy Load is on, rewritten images get loading="lazy" unless they are the priority image, already have a loading attribute, or are marked data-gmlazy="false" (including a class that contains "hidden"). With Signed URLs on, the signed URL stays in src and the browser defers the download.
+* With Signed URLs on, an existing img srcset is kept. Each candidate gets a w parameter from its width descriptor and is signed, the same way as the priority image. It is no longer removed, because Gumlet.js is not loaded to rebuild it.
 
 = 1.4.5 =
 * Experimental: Signed URLs. Image URLs are signed with the source secure token, with an optional expiry duration in seconds. Auto Resize stays off while this is enabled, because Gumlet.js would change the URL after it is signed.

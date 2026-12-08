@@ -426,12 +426,78 @@ class Gumlet
     }
 
     /**
-     * Rewrite each candidate in a srcset and keep its width or density descriptor.
+     * Add a width and sign, the same way a priority image srcset candidate is built.
+     * Signing is a no-op unless Signed URLs is on.
      *
-     * @param string $srcset
+     * @param string $url
+     * @param int    $width
      * @return string
      */
-    protected function rewrite_srcset($srcset)
+    protected function url_with_width($url, $width)
+    {
+        $width = (int) $width;
+        if ($width > 0) {
+            $url = add_query_arg('w', $width, $url);
+        }
+
+        return $this->sign_image_url($url);
+    }
+
+    /**
+     * Pixel width from a srcset descriptor. "768w" is 768. "2x" uses the image width when known.
+     *
+     * @param string $descriptor
+     * @param int    $image_width
+     * @return int
+     */
+    protected function srcset_descriptor_width($descriptor, $image_width = 0)
+    {
+        foreach (preg_split('/\s+/', trim((string) $descriptor)) as $token) {
+            if (preg_match('/^(\d+)w$/i', $token, $match)) {
+                return (int) $match[1];
+            }
+        }
+
+        $image_width = (int) $image_width;
+        if ($image_width <= 0) {
+            return 0;
+        }
+
+        foreach (preg_split('/\s+/', trim((string) $descriptor)) as $token) {
+            if (preg_match('/^(\d+(?:\.\d+)?)x$/i', $token, $match)) {
+                return (int) round($image_width * (float) $match[1]);
+            }
+        }
+
+        return 0;
+    }
+
+    /**
+     * True when the URL is on the configured Gumlet host.
+     *
+     * @param string $url
+     * @return bool
+     */
+    protected function is_gumlet_image_url($url)
+    {
+        if (empty($this->options['cdn_link'])) {
+            return false;
+        }
+        $gumlet_host = parse_url($this->options['cdn_link'], PHP_URL_HOST);
+        $host = parse_url($url, PHP_URL_HOST);
+
+        return $gumlet_host && $host && strcasecmp($host, $gumlet_host) === 0;
+    }
+
+    /**
+     * Rewrite each candidate in a srcset and keep its width or density descriptor.
+     * A Gumlet candidate gets w from that descriptor, then is signed when Signed URLs is on.
+     *
+     * @param string $srcset
+     * @param int    $image_width Used for density descriptors such as 2x.
+     * @return string
+     */
+    protected function rewrite_srcset($srcset, $image_width = 0)
     {
         $rewritten = array();
         foreach (explode(',', $srcset) as $part) {
@@ -448,7 +514,12 @@ class Gumlet
                 $url = self::absoluteUrl($url);
             }
             $url = $this->replace_image_url($url);
-            $rewritten[] = $url . (isset($candidate[2]) && $candidate[2] !== '' ? ' ' . $candidate[2] : '');
+            $descriptor = isset($candidate[2]) ? $candidate[2] : '';
+            $width = $this->srcset_descriptor_width($descriptor, $image_width);
+            if ($width > 0 && $this->is_gumlet_image_url($url)) {
+                $url = $this->url_with_width($url, $width);
+            }
+            $rewritten[] = $url . ($descriptor !== '' ? ' ' . $descriptor : '');
         }
 
         return implode(', ', $rewritten);
@@ -608,7 +679,8 @@ class Gumlet
             }
         }
         $this->logger->log("Processing content:". $content);
-        // replaces src with data-gmsrc and removes srcset from images
+        // Auto Resize moves src to data-gmsrc and drops srcset for Gumlet.js.
+        // With Auto Resize off, src stays put and an existing srcset is rewritten and signed.
         if (preg_match_all('/<img\s[^>]*src=([\"\']??)([^\" >]*?)\1[^>]*>/iU', $content, $matches, PREG_PATTERN_ORDER)) {
             $content = $this->replace_src_in_imgtag($matches, $content, $gumlet_host, $going_to_be_replaced_host, $excluded_urls, $is_s3_host);
         }
@@ -805,20 +877,23 @@ class Gumlet
                     if ($auto_resize_on) {
                         $imageTag->setAttribute("data-gmsrc", $gumlet_url);
                         $imageTag->setAttribute("src", $this->get_placeholder_src($imageTag));
+                        $imageTag->removeAttribute("srcset");
+                        $imageTag->removeAttribute("data-srcset");
+                        $imageTag->removeAttribute("data-lazy-srcset");
                     } else {
                         $imageTag->setAttribute("src", $gumlet_url);
                         $imageTag->removeAttribute("data-gmsrc");
+                        $this->keep_srcset($imageTag);
                     }
-                    $imageTag->removeAttribute("srcset");
                     $imageTag->removeAttribute("data-src");
-                    $imageTag->removeAttribute("data-srcset");
-                    $imageTag->removeAttribute("data-lazy-srcset");
                     $imageTag->removeAttribute("data-lazy-src");
                     
                     if ($auto_resize_on && strpos($imageTag->getAttribute("class"), "wp-post-image") !== false && $imageTag->getAttribute("data-large_image_width") != '') {
                         $imageTag->setAttribute("data-src", $gumlet_url);
                     }
-                    
+
+                    $this->set_native_lazy_load($imageTag);
+
                     $new_img_tag = $doc->saveHTML($imageTag);
                     $this->logger->log('New img tag: ' . $new_img_tag);
                     $content = str_replace($unconverted_img_tag, $new_img_tag, $content);
@@ -855,10 +930,10 @@ class Gumlet
             if ($w > $max_width) {
                 break;
             }
-            $srcset[] = $this->sign_image_url(add_query_arg('w', $w, $gumlet_url)) . ' ' . $w . 'w';
+            $srcset[] = $this->url_with_width($gumlet_url, $w) . ' ' . $w . 'w';
         }
 
-        $imageTag->setAttribute("src", $this->sign_image_url(add_query_arg('w', min(1280, $max_width), $gumlet_url)));
+        $imageTag->setAttribute("src", $this->url_with_width($gumlet_url, min(1280, $max_width)));
         if ($srcset) {
             $imageTag->setAttribute("srcset", implode(', ', $srcset));
             if (!$imageTag->getAttribute('sizes')) {
@@ -871,6 +946,56 @@ class Gumlet
         $imageTag->removeAttribute("data-srcset");
         $imageTag->removeAttribute("data-lazy-srcset");
         $imageTag->removeAttribute("data-lazy-src");
+    }
+
+    /**
+     * Browser lazy load for rewritten images. Priority images are handled earlier
+     * and keep their existing loading behavior. An existing loading attribute is left as-is.
+     * data-gmlazy="false" (including a class that contains "hidden") means load now.
+     *
+     * @param DOMElement $imageTag
+     */
+    protected function set_native_lazy_load($imageTag)
+    {
+        if (empty($this->options['lazy_load'])) {
+            return;
+        }
+        if ($imageTag->hasAttribute('loading')) {
+            return;
+        }
+        if ($imageTag->getAttribute('data-gmlazy') === 'false') {
+            return;
+        }
+        $imageTag->setAttribute('loading', 'lazy');
+    }
+
+    /**
+     * Keep a real srcset when Gumlet.js is not loaded. Each Gumlet candidate gets w from its descriptor and is signed.
+     * A data-srcset or data-lazy-srcset is promoted when the tag has no srcset of its own.
+     *
+     * @param DOMElement $imageTag
+     */
+    protected function keep_srcset($imageTag)
+    {
+        $srcset = $imageTag->getAttribute('srcset');
+        if ($srcset === '') {
+            $srcset = $imageTag->getAttribute('data-srcset');
+        }
+        if ($srcset === '') {
+            $srcset = $imageTag->getAttribute('data-lazy-srcset');
+        }
+
+        if ($srcset !== '') {
+            $rewritten = $this->rewrite_srcset($srcset, (int) $imageTag->getAttribute('width'));
+            if ($rewritten !== '') {
+                $imageTag->setAttribute('srcset', $rewritten);
+            } else {
+                $imageTag->removeAttribute('srcset');
+            }
+        }
+
+        $imageTag->removeAttribute('data-srcset');
+        $imageTag->removeAttribute('data-lazy-srcset');
     }
 
     /**
@@ -912,11 +1037,14 @@ class Gumlet
             if($sourceTag->length > 0){
                 $sourceTag = $sourceTag[0];
                 $src = $sourceTag->getAttribute('srcset');
+                if ($src === '' && !$this->is_auto_resize_enabled()) {
+                    $src = $sourceTag->getAttribute('data-srcset');
+                }
                 if ($src === '') {
                     continue;
                 }
                 if (!$this->is_auto_resize_enabled()) {
-                    $sourceTag->setAttribute("srcset", $this->rewrite_srcset($src));
+                    $sourceTag->setAttribute("srcset", $this->rewrite_srcset($src, (int) $sourceTag->getAttribute('width')));
                     $sourceTag->removeAttribute("data-srcset");
                 } else {
                     $sourceTag->removeAttribute("srcset");
@@ -1082,6 +1210,11 @@ class Gumlet
 
                 if (parse_url($src, PHP_URL_HOST) == $going_to_be_replaced_host || parse_url($src, PHP_URL_HOST) == $gumlet_host || !parse_url($src, PHP_URL_HOST)) {
                     $newsrc = $this->replace_image_url($src);
+                    $descriptor = trim(implode(' ', array_slice($src_sizes_array, 1)));
+                    $width = $this->srcset_descriptor_width($descriptor);
+                    if ($width > 0 && $this->is_gumlet_image_url($newsrc)) {
+                        $newsrc = $this->url_with_width($newsrc, $width);
+                    }
                     $src_sizes_array[0]=$newsrc;
                 }
                 else{

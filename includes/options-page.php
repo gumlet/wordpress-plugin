@@ -61,16 +61,6 @@ class Gumlet_Options_Page
     </div>
     <?php
             }
-            if (!empty($this->options['signed_urls'])) {
-          ?>
-    <div class="notice notice-warning gumlet-warning">
-        <p><strong>Signed URLs are on.</strong> Auto Resize stays off. Gumlet.js would change the image URL after it is signed, and Gumlet would reject that request. Images load from the signed URL. Enable Secure URLs on the Gumlet source after the token below is saved, then clear any page cache.</p>
-        <?php if ((int) $this->get_option('signed_url_expiry') > 0) { ?>
-        <p>These URLs expire <?php echo (int) $this->get_option('signed_url_expiry'); ?> seconds after the page is rendered. Keep any full-page cache shorter than that.</p>
-        <?php } ?>
-    </div>
-    <?php
-            }
           ?>
     <div class="notice notice-info">
         <p><strong>Important!</strong> Gumlet <strong>does not</strong> work well with other lazy-load plugins. We
@@ -171,7 +161,7 @@ class Gumlet_Options_Page
                                 <input id="gumlet_settings_auto_resize" type="checkbox"
                                     name="gumlet_settings[auto_resize]" value="1" <?php
                                     checked($this->get_option('auto_resize', true)) ?> />
-                                <p style="color: #666"><?php esc_html_e('When enabled, images use a placeholder and Gumlet.js resizes per viewport (including lazy loading, if enabled). When disabled, Gumlet.js is not loaded: the image src is set directly to the Gumlet URL (no placeholder and no lazy loading).', 'gumlet'); ?></p>
+                                <p style="color: #666"><?php esc_html_e('When enabled, images use a placeholder and Gumlet.js resizes per viewport. When disabled, Gumlet.js is not loaded, the image src is the Gumlet URL, and an existing srcset is kept and rewritten. When Lazy Load is on, rewritten images get loading="lazy" unless they are the priority image, already have a loading attribute, or are marked to load immediately.', 'gumlet'); ?></p>
                                 <p class="gumlet-warning"><?php esc_html_e('Ignored while Signed URLs is enabled under Experimental. Auto Resize stays off so Gumlet.js cannot change a URL after it is signed.', 'gumlet'); ?></p>
                             </td>
                         </tr>
@@ -323,7 +313,7 @@ class Gumlet_Options_Page
                                     name="gumlet_settings[signed_urls]" value="1" <?php
                                     checked($this->get_option('signed_urls')) ?> />
                                 <p style="color: #666">Signs each image URL with your Gumlet source secure token. Unsigned or modified URLs are rejected, which stops other sites from using your images or CDN and consuming bandwidth.</p>
-                                <p class="gumlet-warning"><strong>Auto Resize will not run while this is on.</strong> Gumlet.js adds the width in the browser after the URL is signed, and Gumlet rejects the changed URL. Images are served from the signed URL directly. Gumlet.js lazy loading stays off as well. In the Gumlet dashboard, open the image source, Security tab, and turn on Secure URLs. Paste the token below and save here before enabling it on the source, then clear any page cache.</p>
+                                <p class="gumlet-warning"><strong>Auto Resize will not run while this is on.</strong> Gumlet.js adds the width in the browser after the URL is signed, and Gumlet rejects the changed URL. Images are served from the signed URL directly. An existing srcset stays on the image. Each candidate gets a w parameter and is signed. When Lazy Load is on, those images get loading="lazy" and the browser waits to download them; the signed URL stays in src. In the Gumlet dashboard, open the image source, Security tab, and turn on Secure URLs. Paste the token below and save here before enabling it on the source, then clear any page cache.</p>
                             </td>
                         </tr>
                         <tr>
