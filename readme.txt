@@ -8,7 +8,7 @@ Author URI: https://www.gumlet.com
 Requires at least: 6.0
 Requires PHP: 7.4
 Tested up to: 7.1
-Stable tag: 1.5.0
+Stable tag: 1.5.1
 License: BSD-2
 License URI: http://opensource.org/licenses/BSD-2-Clause
 
@@ -144,6 +144,9 @@ Please follow our official installation guide: [https://docs.gumlet.com/docs/ima
 If you need any help, you can reach out to us at support@gumlet.com.
 
 == Changelog ==
+
+= 1.5.1 =
+* Keep UTF-8 image alt and title text intact when rewriting img and source tags. libxml was reading those fragments as ISO-8859-1, which corrupted Greek and other non-ASCII text.
 
 = 1.5.0 =
 * When Lazy Load is on, rewritten images get loading="lazy" unless they are the priority image, already have a loading attribute, or are marked data-gmlazy="false" (including a class that contains "hidden"). With Signed URLs on, the signed URL stays in src and the browser defers the download.

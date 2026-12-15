@@ -1139,6 +1139,7 @@ class Gumlet
     /**
      * Prepare a matched tag for DOMDocument::loadHTML.
      *
+     * Declares UTF-8 so libxml does not read alt/title bytes as ISO-8859-1.
      * Do not entity-encode the whole fragment: htmlspecialchars turns `<img` into `&lt;img`,
      * so libxml never produces an img node (getElementsByTagName('img') stays empty).
      *
@@ -1146,7 +1147,7 @@ class Gumlet
      * @return string
      */
     public function convert_to_utf($unconverted_img_tag) {
-        return gumlet_normalize_html_fragment_for_dom($unconverted_img_tag);
+        return gumlet_prepare_html_fragment_for_dom($unconverted_img_tag);
     }
 
     /**
